@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>報單・水單入帳｜兌換損益傳票產生器</title>
+<meta name="description" content="輸入出口報單、進口報單與銀行水單，自動產生會計傳票、兌換利益／兌換損失與兌換損益明細計算表。">
+<meta name="theme-color" content="#1d2a3f">
+<style>
+:root{
+  --ink:#1d2433; --ink2:#3b4457; --muted:#6c7383; --paper:#f5f3ee; --card:#fff; --line:#e4dfd4; --line2:#efebe3;
+  --navy:#1d2a3f; --accent:#2d5b8c; --accent-soft:#e8eff7; --gain:#0d7a57; --gain-soft:#e5f4ee; --loss:#b8352d; --loss-soft:#fbeceb;
+  --vermilion:#b0413e; --warn:#8a5a00; --warn-soft:#fff5dc; --radius:14px;
+  --font:"PingFang TC","Noto Sans TC","Microsoft JhengHei","Heiti TC",system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 var(--font);padding-bottom:env(safe-area-inset-bottom)}
+button,input,select,textarea{font:inherit;color:inherit}
+.num,td.num,th.num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+
+/* top */
+.topbar{background:var(--navy);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 0}
+.brand{display:flex;gap:12px;align-items:center;max-width:1180px;margin:0 auto}
+.logo{width:38px;height:38px;border-radius:10px;background:#f3e3c3;color:var(--navy);display:grid;place-items:center;font-weight:800;font-size:19px;flex:none}
+.brand h1{margin:0;font-size:18px;letter-spacing:.04em}
+.brand p{margin:0;font-size:12.5px;opacity:.75}
+.tabs{display:flex;gap:4px;max-width:1180px;margin:12px auto 0;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none;border:0;background:transparent;color:#c9d2e0;padding:10px 14px 12px;border-radius:10px 10px 0 0;font-size:14.5px;cursor:pointer}
+.tabs button.active{background:var(--paper);color:var(--navy);font-weight:700}
+main{max-width:1180px;margin:0 auto;padding:16px 14px 60px}
+section[data-view]{display:none}
+section[data-view].on{display:block}
+
+/* cards & form */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px}
+.card h2{font-size:16px;margin:0 0 12px;display:flex;align-items:center;gap:8px}
+.card h2 small{font-weight:400;color:var(--muted);font-size:12.5px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}
+.grid .full{grid-column:1/-1}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--ink2);min-width:0}
+label.f span em{font-style:normal;color:var(--muted)}
+.f input,.f select,.f textarea{width:100%;min-width:0;border:1px solid #d6d0c4;background:#fdfcfa;border-radius:10px;padding:9px 10px;font-size:16px;outline:none}
+.f input:focus,.f select:focus,.f textarea:focus{border-color:var(--accent);background:#fff;box-shadow:0 0 0 3px var(--accent-soft)}
+.f input::placeholder{color:#aaa49a}
+.hint{font-size:12px;color:var(--muted);margin:6px 0 0}
+.seg{display:inline-flex;background:#ece8df;border-radius:11px;padding:3px}
+.seg button{border:0;background:transparent;padding:7px 14px;border-radius:9px;cursor:pointer;font-size:14px;color:var(--ink2)}
+.seg button.on{background:#fff;color:var(--navy);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:11px;padding:9px 14px;cursor:pointer;font-size:14.5px;color:var(--ink);text-decoration:none}
+.btn.primary{background:var(--navy);color:#fff;border-color:var(--navy)}
+.btn.accent{background:var(--accent);color:#fff;border-color:var(--accent)}
+.btn.ghost{background:transparent}
+.btn.danger{color:var(--loss)}
+.btn.sm{padding:6px 10px;font-size:13px;border-radius:9px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.spacer{flex:1}
+
+/* slips */
+.slip{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:#fcfbf8}
+.slip-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.slip-head b{font-size:14px}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:#ece8df;color:var(--ink2);white-space:nowrap}
+.tag.gain{background:var(--gain-soft);color:var(--gain)}
+.tag.loss{background:var(--loss-soft);color:var(--loss)}
+.tag.pre{background:var(--accent-soft);color:var(--accent)}
+.tag.ex{background:#e6f0ea;color:#1c6a45}
+.tag.im{background:#f2e9dc;color:#8a4b12}
+
+/* status */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:12px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.stat .k{font-size:12px;color:var(--muted)}
+.stat .v{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+.stat .s{font-size:11.5px;color:var(--muted)}
+.stat.gain .v{color:var(--gain)} .stat.loss .v{color:var(--loss)}
+.warns{background:var(--warn-soft);border:1px solid #f0dca8;color:var(--warn);border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:13.5px}
+.warns ul{margin:4px 0 0;padding-left:18px}
+
+/* layout of edit view */
+.edit-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media(min-width:1000px){.edit-wrap{grid-template-columns:minmax(0,430px) minmax(0,1fr);align-items:start}.edit-out{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;padding-right:4px}}
+.out-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.out-head h2{margin:0;font-size:17px}
+
+/* voucher */
+.voucher{background:#fff;border:1.5px solid var(--vermilion);border-radius:6px;padding:12px 12px 10px;margin-bottom:14px;color:#2a1f1e;break-inside:avoid;page-break-inside:avoid}
+.v-top{display:flex;align-items:flex-end;gap:8px}
+.v-top .co{font-size:12px;color:#6b4b48;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v-top h3{margin:0;font-size:18px;letter-spacing:.3em;color:var(--vermilion);border-bottom:3px double var(--vermilion);padding:0 0 1px .3em;flex:none}
+.v-top .no{flex:1;text-align:right;font-size:12px;color:#6b4b48}
+.v-meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;margin:8px 0 6px;color:#4a3836}
+.v-meta b{font-weight:600;color:#2a1f1e}
+.vt{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:fixed}
+.vt th{background:#fbf1ef;color:var(--vermilion);font-weight:600;border:1px solid #e3b3ae;padding:5px 6px;font-size:12px}
+.vt td{border:1px solid #edd2ce;padding:5px 6px;vertical-align:top;word-break:break-word}
+.vt td.acc{font-weight:600}
+.vt td.acc.cr{padding-left:16px}
+.vt td.memo{color:#5b4a48;font-size:11.8px}
+.vt col.c-code{width:54px} .vt col.c-acc{width:27%} .vt col.c-amt{width:84px}
+.vt tfoot td{font-weight:700;background:#fdf7f6;border-top:2px solid #d99f99}
+.v-foot{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:space-between;font-size:11.5px;color:#6b4b48;margin-top:8px}
+.signs{display:flex;gap:0;border:1px solid #e3b3ae;border-radius:3px;overflow:hidden;font-size:11px;margin-top:8px}
+.signs div{flex:1;border-right:1px solid #e3b3ae;padding:2px 6px 18px;color:#8b5e59}
+.signs div:last-child{border-right:0}
+.bad{color:var(--loss);font-weight:700}
+
+/* detail table */
+.tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:12px;background:#fff}
+table.dt{border-collapse:collapse;width:100%;font-size:12.5px;min-width:820px}
+.dt th{background:#f3f0e9;color:var(--ink2);font-weight:600;text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.dt td{padding:7px 8px;border-bottom:1px solid var(--line2);vertical-align:top}
+.dt tr.sub td{background:#faf8f3;font-weight:700}
+.dt tr.u td{color:#5d6475;background:#fbfbfd}
+.dt td.g{color:var(--gain);font-weight:600}
+.dt td.l{color:var(--loss);font-weight:600}
+.dt .muted{color:var(--muted)}
+.sheet-title{text-align:center;margin:4px 0 2px;font-size:16px;letter-spacing:.1em}
+.sheet-sub{text-align:center;color:var(--muted);font-size:12px;margin:0 0 10px}
+
+/* list */
+.rec{display:flex;gap:12px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;margin-bottom:10px;cursor:pointer}
+.rec:hover{border-color:#cfc7b6}
+.rec .main{flex:1;min-width:0}
+.rec .t{font-weight:700;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.rec .sub{font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rec .amt{text-align:right;font-variant-numeric:tabular-nums;font-size:13px;flex:none}
+.rec .amt .g{color:var(--gain)} .rec .amt .l{color:var(--loss)}
+.empty{text-align:center;color:var(--muted);padding:34px 16px;background:#fff;border:1px dashed #d5cdbd;border-radius:var(--radius)}
+.empty b{display:block;color:var(--ink);font-size:16px;margin-bottom:6px}
+
+/* guide */
+.guide h3{font-size:15.5px;margin:18px 0 8px;color:var(--navy)}
+.guide h3:first-child{margin-top:0}
+.guide p,.guide li{font-size:14px;color:var(--ink2)}
+.guide ul{padding-left:20px;margin:6px 0}
+.je{background:#fbfaf6;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13.5px;margin:6px 0 10px;font-variant-numeric:tabular-nums}
+.je div{display:flex;gap:10px}
+.je .cr{padding-left:2em}
+.je .x{color:var(--muted);font-size:12.5px;display:block;padding-left:0;margin-top:4px}
+.law{font-size:12.5px;color:var(--muted)}
+
+/* settings */
+.acc-row{display:grid;grid-template-columns:minmax(0,1.1fr) 70px minmax(0,1fr);gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line2)}
+.acc-row .lab{font-size:13px;color:var(--ink2)}
+.acc-row input{border:1px solid #d6d0c4;border-radius:9px;padding:7px 8px;font-size:15px;width:100%;min-width:0;background:#fdfcfa}
+
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(30px);background:var(--navy);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:9}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+.foot{color:var(--muted);font-size:12px;text-align:center;margin-top:24px}
+
+@media(max-width:420px){
+  main{padding:12px 10px 60px}
+  .card{padding:14px 12px}
+  .vt{font-size:12px}
+  .vt col.c-amt{width:74px} .vt col.c-acc{width:30%}
+  .vt td,.vt th{padding:4px 4px}
+  .vt td.acc.cr{padding-left:10px}
+}
+
+/* print */
+.print-only{display:none}
+@media print{
+  @page{size:A4;margin:12mm}
+  body{background:#fff;font-size:12px}
+  .topbar,.tabs,.no-print,.edit-form,.toast,.foot{display:none!important}
+  main{padding:0;max-width:none}
+  section[data-view]{display:none!important}
+  body.p-edit section[data-view=edit],body.p-summary section[data-view=summary],body.p-guide section[data-view=guide]{display:block!important}
+  .edit-wrap{display:block}
+  .edit-out{position:static;max-height:none;overflow:visible}
+  .tbl-wrap{overflow:visible;border:0}
+  table.dt{min-width:0;font-size:10.5px}
+  .dt th,.dt td{padding:4px 5px}
+  .voucher{margin-bottom:10mm}
+  .print-only{display:block}
+  .card{border:0;padding:0}
+  .stats{grid-template-columns:repeat(4,1fr)}
+  .page-break{break-before:page;page-break-before:always}
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">匯</div>
+    <div><h1>報單・水單入帳</h1><p>進出口報單 × 銀行水單 → 傳票與兌換損益明細</p></div>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button data-tab="list" class="active">報單清單</button>
+    <button data-tab="edit">編輯與傳票</button>
+    <button data-tab="summary">兌換損益總表</button>
+    <button data-tab="guide">入帳實務說明</button>
+    <button data-tab="settings">設定</button>
+  </nav>
+</header>
+
+<main>
+  <section data-view="list" id="v-list"></section>
+  <section data-view="edit" id="v-edit"></section>
+  <section data-view="summary" id="v-summary"></section>
+  <section data-view="guide" id="v-guide"></section>
+  <section data-view="settings" id="v-settings"></section>
+  <p class="foot">資料只存在這台裝置的瀏覽器裡。建議定期在「報單清單」匯出備份。本工具供會計實務參考，實際處理請依公司會計政策與會計師意見。</p>
+</main>
+<div class="toast" id="toast"></div>
+<input type="file" id="importFile" accept="application/json,.json" hidden>
+
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
